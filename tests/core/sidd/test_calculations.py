@@ -156,6 +156,42 @@ def test_cgd():
     np.testing.assert_allclose(pts, roundtrip, atol=1e-6)
 
 
+@pytest.mark.parametrize("az_deg", [0.0, 90.0, 180.0, 225.0, 270.0])
+def test_cgd_non_equatorial_and_quadrants(az_deg):
+    sidd_xmlfile = DATAPATH / "example-sidd-3.0.0.xml"
+    sidd_xmltree = lxml.etree.parse(sidd_xmlfile)
+    siddew = sksidd.ElementWrapper(sidd_xmltree.getroot())
+
+    llh_ref = np.array([45.0, -120.0, 0.0])
+    p_cgd = sarkit.wgs84.geodetic_to_cartesian(llh_ref)
+    n_ref = sarkit.wgs84.north(llh_ref)
+    e_ref = sarkit.wgs84.east(llh_ref)
+    u_ref = sarkit.wgs84.up(llh_ref)
+
+    az = np.deg2rad(az_deg)
+    s_cgd = np.cos(az) * n_ref + np.sin(az) * e_ref
+    r_expected = np.cross(s_cgd, u_ref)
+
+    siddew["Measurement"]["CylindricalProjection"] = {
+        "ReferencePoint": {"ECEF": p_cgd, "Point": (0.0, 0.0)},
+        "SampleSpacing": (1.0, 1.0),
+        "TimeCOAPoly": siddew["Measurement"]["PlaneProjection"]["TimeCOAPoly"],
+        "StripmapDirection": s_cgd,
+    }
+    del siddew["Measurement"]["PlaneProjection"]
+
+    p_row = sidd_calc.cgd_pixel_to_ecef(sidd_xmltree, [1.0, 0.0])
+    np.testing.assert_allclose(p_row - p_cgd, r_expected, atol=1e-9)
+
+    p_col = sidd_calc.cgd_pixel_to_ecef(sidd_xmltree, [0.0, 1000.0])
+    assert np.dot(p_col - p_cgd, s_cgd) == pytest.approx(1000.0, abs=1e-2)
+    llh_col = sarkit.wgs84.cartesian_to_geodetic(p_col)
+    assert llh_col[2] == pytest.approx(0.0, abs=1e-3)
+    np.testing.assert_allclose(
+        sidd_calc.ecef_to_cgd_pixel(sidd_xmltree, p_col), [0.0, 1000.0], atol=1e-6
+    )
+
+
 def test_pfgd():
     sidd_xmlfile = DATAPATH / "example-sidd-3.0.0.xml"
     sidd_xmltree = lxml.etree.parse(sidd_xmlfile)
