@@ -220,7 +220,8 @@ def _get_cgd_params(sidd_xmltree):
     f = sarkit.wgs84.F
     a_prime = np.sqrt(x_cgd**2 + y_cgd**2 + z_cgd**2 / (1 - f) ** 2)
     lam_prime = lam
-    phi_prime = np.arctan2(z_cgd, (1 - f) ** 2 * np.hypot(x_cgd, y_cgd))
+    # document uses tan^-1, but should be atan2 as in section 3.7
+    phi_prime = np.arctan2(z_cgd, (1 - f) ** 2 * np.sqrt(x_cgd**2 + y_cgd**2))
 
     # 2.8.2
     llh_prime = [np.rad2deg(phi_prime), lam_prime, height]
@@ -229,6 +230,7 @@ def _get_cgd_params(sidd_xmltree):
     u_prime = sarkit.wgs84.up(llh_prime)
 
     # 2.8.3
+    # document uses tan^-1, but should be atan2 as in sections 3.7 and 7.5.1
     alpha = np.arctan2(np.dot(e_prime, s_cgd), np.dot(n_prime, s_cgd))
     c_cgd = np.cos(alpha) * n_prime + np.sin(alpha) * e_prime
     r_cgd = np.cross(c_cgd, u_prime)
